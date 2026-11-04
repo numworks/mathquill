@@ -10,7 +10,7 @@
     "strictPropertyInitialization": false,
     "strict": true,
     "target": "ES5",
-    "lib": ["ES5", "ScriptHost", "DOM", "ES2015.Collection"],
+    "lib": ["ES5", "ScriptHost", "DOM", "ES2015.Collection", "ES2015.Core"],
     "rootDir": ".",
     "baseUrl": ".",
     "paths": {

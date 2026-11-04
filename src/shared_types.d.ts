@@ -20,7 +20,7 @@ type HandlersWithDirection = MathQuill.v3.HandlersWithDirection;
 type HandlersWithoutDirection = MathQuill.v3.HandlersWithoutDirection;
 type HandlerOptions = MathQuill.v3.HandlerOptions;
 
-type ConfigOptions = MathQuill.v1.Config | MathQuill.v3.Config;
+type ConfigOptions = MathQuill.v3.Config;
 
 type MathspeakOptions = {
   createdLeftOf?: Cursor;
@@ -83,18 +83,3 @@ type LatexCmds = Record<string, LatexCmd>;
 type CharCmds = Record<string, LatexCmd>;
 
 declare var validateAutoCommandsOption: any;
-
-type JQSelector =
-  | $
-  | HTMLElement
-  | null
-  | Window
-  | NodeListOf<ChildNode>
-  | HTMLElement[]
-  | EventTarget;
-
-interface $ {
-  (selector?: JQSelector): $;
-  length: number;
-  [index: number]: HTMLElement; // TODO - this can be undefined. Either fix uses or wait until removing jquery
-}

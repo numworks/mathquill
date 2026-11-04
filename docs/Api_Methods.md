@@ -1,9 +1,9 @@
 # API Methods
 
-To use the MathQuill API, first get an instance of the latest version of the interface:
+To use the MathQuill API, first get an instance of the interface:
 
 ```js
-var MQ = MathQuill.getInterface(3);
+var MQ = MathQuill.getInterface();
 ```
 
 By default, MathQuill overwrites the global `MathQuill` variable when loaded. If you do not want this behavior, you can use `.noConflict()` ([similar to `jQuery.noConflict()`](http://api.jquery.com/jQuery.noConflict)):
@@ -12,10 +12,10 @@ By default, MathQuill overwrites the global `MathQuill` variable when loaded. If
 <script src="/path/to/first-mathquill.js"></script>
 <script src="/path/to/second-mathquill.js"></script>
 <script>
-  var secondMQ = MathQuill.noConflict().getInterface(3);
+  var secondMQ = MathQuill.noConflict().getInterface();
   secondMQ.MathField(...);
 
-  var firstMQ = MathQuill.getInterface(3);
+  var firstMQ = MathQuill.getInterface();
   firstMQ.MathField(...);
 </script>
 ```
@@ -73,8 +73,8 @@ Updates the default [configuration options](Config.md) for this instance of the 
 If there are multiple instances of the MathQuill API, `MQ.config()` only affects the math MathQuill objects created by `MQ`. E.g.:
 
 ```javascript
-var MQ1 = MathQuill.getInterface(3),
-  MQ2 = MathQuill.getInterface(3);
+var MQ1 = MathQuill.getInterface(),
+  MQ2 = MathQuill.getInterface();
 
 MQ1.config(myConfig);
 MQ1.MathField(a); // configured with myConfig

@@ -1,6 +1,31 @@
 /***************************
  * Commands and Operators.
  **************************/
+
+/**
+ * Builds a brace from windows on its path, viewed in a 210 x 350 box: the
+ * curves keep their aspect ratio while the straight parts between them stretch.
+ */
+function extensibleBrace(d: string) {
+  const part = (y: number, height: number, stretch = false) =>
+    h(
+      'svg',
+      {
+        class: stretch ? 'mq-brace-stretch' : undefined,
+        preserveAspectRatio: stretch ? 'none' : undefined,
+        viewBox: '10 ' + y + ' 210 ' + height
+      },
+      [h('path', { d })]
+    );
+  return h('span', { class: 'mq-brace' }, [
+    part(0, 60),
+    part(60, 67, true),
+    part(127, 96),
+    part(223, 67, true),
+    part(290, 60)
+  ]);
+}
+
 var SVG_SYMBOLS = {
   sqrt: {
     width: '',
@@ -53,20 +78,16 @@ var SVG_SYMBOLS = {
   '{': {
     width: '.7em',
     html: () =>
-      h('svg', { preserveAspectRatio: 'none', viewBox: '10 0 210 350' }, [
-        h('path', {
-          d: 'M170 0 L170 6 A47 52 0 0 0 123 60 L123 127 A35 48 0 0 1 88 175 A35 48 0 0 1 123 223 L123 290 A47 52 0 0 0 170 344 L170 350 L160 350 A58 49 0 0 1 102 301 L103 220 A45 40 0 0 0 58 180 L58 170 A45 40 0 0 0 103 130 L103 49 A58 49 0 0 1 161 0'
-        })
-      ])
+      extensibleBrace(
+        'M170 0 L170 6 A47 52 0 0 0 123 60 L123 127 A35 48 0 0 1 88 175 A35 48 0 0 1 123 223 L123 290 A47 52 0 0 0 170 344 L170 350 L160 350 A58 49 0 0 1 102 301 L103 220 A45 40 0 0 0 58 180 L58 170 A45 40 0 0 0 103 130 L103 49 A58 49 0 0 1 161 0'
+      )
   },
   '}': {
     width: '.7em',
     html: () =>
-      h('svg', { preserveAspectRatio: 'none', viewBox: '10 0 210 350' }, [
-        h('path', {
-          d: 'M60 0 L60 6 A47 52 0 0 1 107 60 L107 127 A35 48 0 0 0 142 175 A35 48 0 0 0 107 223 L107 290 A47 52 0 0 1 60 344 L60 350 L70 350 A58 49 0 0 0 128 301 L127 220 A45 40 0 0 1 172 180 L172 170 A45 40 0 0 1 127 130 L127 49 A58 49 0 0 0 70 0'
-        })
-      ])
+      extensibleBrace(
+        'M60 0 L60 6 A47 52 0 0 1 107 60 L107 127 A35 48 0 0 0 142 175 A35 48 0 0 0 107 223 L107 290 A47 52 0 0 1 60 344 L60 350 L70 350 A58 49 0 0 0 128 301 L127 220 A45 40 0 0 1 172 180 L172 170 A45 40 0 0 1 127 130 L127 49 A58 49 0 0 0 70 0'
+      )
   },
   '&#8741;': {
     width: '.7em',
@@ -345,6 +366,9 @@ function getCtrlSeqsFromBlock(block: NodeRef): string {
 
 Options.prototype.charsThatBreakOutOfSupSub = '';
 
+// In units of the superscript font size
+const SUP_BASE_OVERLAP = 0.75;
+
 class SupSub extends MathCommand {
   ctrlSeq = '_{...}^{...}';
   sub?: MathBlock;
@@ -461,6 +485,32 @@ class SupSub extends MathCommand {
       }
       MathBlock.prototype.write.call(this, cursor, ch);
     };
+  }
+  /* Raises the superscript of a tall base, e.g. a parenthesis, so that it
+   * overlaps the top of the base by a fixed amount. */
+  reflow() {
+    super.reflow();
+    const base = this[L];
+    const sup = this.sup;
+    if (!sup) return;
+    const supEl = sup.domFrag().oneElement() as HTMLElement;
+    supEl.style.marginBottom = '';
+    if (!base) return;
+    const baseRect = getBoundingClientRect(
+      base.domFrag().oneElement() as HTMLElement
+    );
+    // Detached or hidden
+    if (!baseRect.height) return;
+    const supRect = getBoundingClientRect(supEl);
+    const fontSize = parseFloat(getComputedStyle(supEl).fontSize);
+    const raise = supRect.bottom - baseRect.top - SUP_BASE_OVERLAP * fontSize;
+    if (raise > 0) supEl.style.marginBottom = raise / fontSize + 'em';
+  }
+  siblingCreated(_opts: CursorOptions, dir: Direction) {
+    if (dir === L) this.reflow();
+  }
+  siblingDeleted(_opts: CursorOptions, dir: Direction) {
+    if (dir === L) this.reflow();
   }
   moveTowards(dir: Direction, cursor: Cursor, updown?: 'up' | 'down') {
     if (cursor.options.autoSubscriptNumerals && !this.sup) {
@@ -1749,6 +1799,571 @@ LatexCmds.choose = class extends Binomial {
     LiveFraction.prototype.createLeftOf.call(this, cursor);
   }
 };
+
+type ArrayDelims = {
+  [L]?: keyof typeof SVG_SYMBOLS;
+  [R]?: keyof typeof SVG_SYMBOLS;
+};
+
+/**
+ * LaTeX array environment: \begin{env} a & b \\ c & d \end{env}.
+ * Cells are the command's blocks, in row-major order.
+ *
+ * Like NumWorks calculators, the grid ends with a placeholder row, and a
+ * placeholder column unless columns are fixed. Placeholders are only shown
+ * while editing the grid, and are not part of the LaTeX. Typing in a
+ * placeholder adds a new one, and leaving a cell removes trailing empty rows
+ * and columns.
+ */
+class ArrayEnvironment extends MathCommand {
+  blocks: MathBlock[];
+  gridEl: HTMLElement | undefined;
+  // Prevents pruning while the grid is being restructured
+  private isRestructuring = false;
+
+  /** rowCount and colCount include the placeholder row and column. */
+  constructor(
+    public env: string,
+    public delims: ArrayDelims,
+    public rowCount: number,
+    public colCount: number,
+    public hasFixedColumns: boolean
+  ) {
+    super('\\begin{' + env + '}');
+    this.ariaLabel = env;
+  }
+
+  numBlocks() {
+    return this.rowCount * this.colCount;
+  }
+
+  realRowCount() {
+    return this.rowCount - 1;
+  }
+
+  realColCount() {
+    return this.colCount - (this.hasFixedColumns ? 0 : 1);
+  }
+
+  isPlaceholder(index: number) {
+    return (
+      Math.floor(index / this.colCount) >= this.realRowCount() ||
+      index % this.colCount >= this.realColCount()
+    );
+  }
+
+  html() {
+    const [left, right] = [this.delims[L], this.delims[R]].map(
+      (symbol) => symbol && SVG_SYMBOLS[symbol]
+    );
+    this.domView = new DOMView(this.numBlocks(), (blocks) => {
+      this.gridEl = h(
+        'span',
+        { class: 'mq-array mq-non-leaf mq-grid' },
+        blocks.map((block) => h.block('span', {}, block))
+      );
+      const children = [
+        h(
+          'span',
+          {
+            style:
+              'margin-left:' +
+              (left ? left.width : 0) +
+              ';margin-right:' +
+              (right ? right.width : 0),
+            class: 'mq-non-leaf mq-bracket-middle'
+          },
+          [this.gridEl]
+        )
+      ];
+      if (left) {
+        children.unshift(
+          h(
+            'span',
+            {
+              style: 'width:' + left.width,
+              class: 'mq-paren mq-bracket-l mq-scaled'
+            },
+            [left.html()]
+          )
+        );
+      }
+      if (right) {
+        children.push(
+          h(
+            'span',
+            {
+              style: 'width:' + right.width,
+              class: 'mq-paren mq-bracket-r mq-scaled'
+            },
+            [right.html()]
+          )
+        );
+      }
+      return h(
+        'span',
+        { class: 'mq-non-leaf mq-bracket-container mq-' + this.env },
+        children
+      );
+    });
+    const html = super.html();
+    this.updateGridLayout();
+    return html;
+  }
+
+  /**
+   * Places cells explicitly, so that hidden placeholders leave the other cells
+   * in place.
+   */
+  updateGridLayout() {
+    if (!this.gridEl) return;
+    this.gridEl.style.setProperty(
+      '--mq-grid-columns',
+      String(this.realColCount())
+    );
+    this.gridEl.style.setProperty(
+      '--mq-grid-all-columns',
+      String(this.colCount)
+    );
+    const lastRow = this.realRowCount() - 1;
+    const lastCol = this.realColCount() - 1;
+    this.blocks.forEach((cell, i) => {
+      const frag = cell.domFrag();
+      if (frag.isEmpty()) return;
+      const el = frag.oneElement() as HTMLElement;
+      const r = Math.floor(i / this.colCount);
+      const c = i % this.colCount;
+      el.style.gridRow = String(r + 1);
+      el.style.gridColumn = String(c + 1);
+      frag.toggleClass('mq-grid-placeholder', this.isPlaceholder(i));
+      // Cells after the first column are preceded by a separator
+      frag.toggleClass('mq-grid-separated', c > 0);
+      // With fixed columns (cases), the last condition is optional
+      frag.toggleClass(
+        'mq-grid-optional',
+        this.hasFixedColumns && lastCol > 0 && r === lastRow && c === lastCol
+      );
+    });
+  }
+
+  /** Parses what follows \begin{env}. Ragged rows are padded with empty cells. */
+  bodyParser(): Parser<MQNode> {
+    const { string, regex, optWhitespace } = Parser;
+    const cell = optWhitespace
+      .then(regex(/^(?!&)/))
+      .then(latexMathParser.block)
+      .many()
+      .map((blocks) => {
+        const cell = new MathBlock();
+        blocks.forEach((block) =>
+          block.children().adopt(cell, cell.getEnd(R), 0)
+        );
+        return cell;
+      })
+      .skip(optWhitespace);
+    const separatedBy = <T>(item: Parser<T>, separator: Parser<unknown>) =>
+      item.then((first) =>
+        separator
+          .then(item)
+          .many()
+          .map((rest) => [first].concat(rest))
+      );
+
+    return separatedBy(
+      separatedBy(cell, string('&')),
+      optWhitespace.then(string('\\\\'))
+    )
+      .skip(optWhitespace)
+      .skip(string('\\end{' + this.env + '}'))
+      .then((rows) => {
+        const realColCount = Math.max(...rows.map((cells) => cells.length));
+        if (this.hasFixedColumns && realColCount > this.colCount) {
+          return Parser.fail('too many columns in ' + this.env);
+        }
+        // Parsed columns override the typed default
+        this.colCount = realColCount + (this.hasFixedColumns ? 0 : 1);
+        this.rowCount = rows.length + 1;
+        // Ragged rows and placeholders are filled with empty cells
+        rows.push([]);
+        rows.forEach((cells) => {
+          for (let c = 0; c < this.colCount; c += 1) {
+            (cells[c] || new MathBlock()).adopt(this, this.getEnd(R), 0);
+          }
+        });
+        this.relink();
+        return Parser.succeed(this);
+      });
+  }
+
+  parser(): Parser<MQNode | Fragment> {
+    return Parser.fail('use \\begin{' + this.env + '}');
+  }
+
+  latexRecursive(ctx: LatexContext) {
+    this.checkCursorContextOpen(ctx);
+    ctx.latex += '\\begin{' + this.env + '}';
+    this.realRows().forEach((cells, r) => {
+      if (r > 0) ctx.latex += '\\\\';
+      cells.forEach((cell, c) => {
+        if (c > 0) ctx.latex += '&';
+        cell.latexRecursive(ctx);
+      });
+    });
+    ctx.latex += '\\end{' + this.env + '}';
+    this.checkCursorContextClose(ctx);
+  }
+
+  rows() {
+    const rows: MathBlock[][] = [];
+    for (let r = 0; r < this.rowCount; r += 1) {
+      rows.push(this.blocks.slice(r * this.colCount, (r + 1) * this.colCount));
+    }
+    return rows;
+  }
+
+  /** Rows without placeholders. */
+  realRows() {
+    return this.rows()
+      .slice(0, this.realRowCount())
+      .map((cells) => cells.slice(0, this.realColCount()));
+  }
+
+  mathspeak() {
+    return (
+      'Start' +
+      this.env +
+      ', ' +
+      this.realRows()
+        .map((cells) => cells.map((cell) => cell.mathspeak()).join(', '))
+        .join(', NextRow, ') +
+      ', End' +
+      this.env
+    );
+  }
+
+  finalizeTree() {
+    this.eachChild((cell) => {
+      this.setupCell(cell as MathBlock);
+      return undefined;
+    });
+    this.relink();
+  }
+
+  /** Keeps `blocks`, up/down navigation and the layout in sync with the children. */
+  relink() {
+    const cells: MathBlock[] = [];
+    this.eachChild((cell) => {
+      cells.push(cell as MathBlock);
+      return undefined;
+    });
+    const cols = this.colCount;
+    cells.forEach((cell, i) => {
+      cell.upOutOf = cells[i - cols];
+      cell.downOutOf = cells[i + cols];
+      cell.ariaLabel =
+        cols > 1
+          ? 'row ' + (Math.floor(i / cols) + 1) + ' column ' + ((i % cols) + 1)
+          : 'row ' + (i + 1);
+    });
+    this.blocks = cells;
+    this.rowCount = cells.length / cols;
+    this.updateGridLayout();
+  }
+
+  /**
+   * Enters horizontally in the first or last real cell, never in a placeholder.
+   * Ignores leftRightIntoCmdGoes, which only makes sense for vertical commands
+   * like fractions.
+   */
+  moveTowards(dir: Direction, cursor: Cursor) {
+    const lastCell =
+      (this.realRowCount() - 1) * this.colCount + this.realColCount() - 1;
+    const cell = this.blocks[dir === R ? 0 : lastCell];
+    cursor.insAtDirEnd(-dir as Direction, cell);
+    cursor.controller.aria
+      .queueDirEndOf(-dir as Direction)
+      .queue(cursor.parent, true);
+  }
+
+  /**
+   * Seeks in the cell at the closest row and column. A cell's target zone
+   * spans the height of its row and the width of its column, as cells are
+   * smaller than their grid area.
+   */
+  seek(clientX: number, cursor: Cursor, clientY?: number) {
+    const bounds = getBoundingClientRect(this.domFrag().oneElement());
+    if (clientY === undefined) return super.seek(clientX, cursor);
+    if (clientX < bounds.left) return cursor.insLeftOf(this);
+    if (clientX > bounds.right) return cursor.insRightOf(this);
+    const cols = this.colCount;
+    // Hidden placeholders have an empty rect
+    const rects = this.blocks
+      .map((cell, i) => ({
+        i,
+        rect: getBoundingClientRect(cell.domFrag().oneElement())
+      }))
+      .filter(({ rect }) => rect.width > 0 || rect.height > 0);
+    const closest = (
+      track: (i: number) => number,
+      x: number,
+      start: 'top' | 'left',
+      end: 'bottom' | 'right'
+    ) => {
+      const extents = new Map<number, [number, number]>();
+      rects.forEach(({ i, rect }) => {
+        const [min, max] = extents.get(track(i)) || [Infinity, -Infinity];
+        extents.set(track(i), [
+          Math.min(min, rect[start]),
+          Math.max(max, rect[end])
+        ]);
+      });
+      let best = 0;
+      let bestDistance = Infinity;
+      extents.forEach(([min, max], index) => {
+        const distance = Math.max(min - x, 0, x - max);
+        if (distance < bestDistance) [best, bestDistance] = [index, distance];
+      });
+      return best;
+    };
+    const row = closest((i) => Math.floor(i / cols), clientY, 'top', 'bottom');
+    const col = closest((i) => i % cols, clientX, 'left', 'right');
+    this.blocks[row * cols + col].seek(clientX, cursor, clientY);
+    return undefined;
+  }
+
+  setupCell(cell: MathBlock) {
+    const cmd = this;
+    /* Left/Right leave the grid at the ends of a row, instead of wrapping.
+     * Ignores leftRightIntoCmdGoes, which only makes sense for vertical
+     * commands like fractions. */
+    cell.moveOutOf = function (dir: Direction, cursor: Cursor) {
+      const c = cmd.blocks.indexOf(this) % cmd.colCount;
+      if (c === (dir === L ? 0 : cmd.colCount - 1)) {
+        cursor.insDirOf(dir, cmd);
+        cursor.controller.aria.queueDirOf(dir).queue(cmd);
+        return;
+      }
+      MathBlock.prototype.moveOutOf.call(this, dir, cursor);
+    };
+    cell.deleteOutOf = function (dir: Direction, cursor: Cursor) {
+      cmd.restructure(() => cmd.deleteOutOfCell(this, dir, cursor));
+    };
+    cell.blur = function (cursor: Cursor) {
+      // Building the tree also blurs cells, which must keep parsed rows
+      const hadCursor = this.domFrag().hasClass('mq-hasCursor');
+      MathBlock.prototype.blur.call(this, cursor);
+      if (cursor && hadCursor) cmd.removeTrailingEmptyRowsAndColumns(cursor);
+      return this;
+    };
+  }
+
+  restructure(fn: () => void) {
+    this.isRestructuring = true;
+    try {
+      fn();
+    } finally {
+      this.isRestructuring = false;
+    }
+  }
+
+  /** Called when the content changes: typing in a placeholder adds a new one. */
+  reflow() {
+    if (this.isRestructuring) return;
+    const rows = this.rows();
+    const isFilled = (cell: MathBlock) => !cell.isEmpty();
+    this.restructure(() => {
+      if (rows[rows.length - 1].some(isFilled)) this.insertRow(this.rowCount);
+      if (
+        !this.hasFixedColumns &&
+        rows.some((cells) => isFilled(cells[cells.length - 1]))
+      ) {
+        this.insertColumn(this.colCount);
+      }
+    });
+  }
+
+  /** Removes trailing empty rows and columns, except the one with the cursor. */
+  removeTrailingEmptyRowsAndColumns(cursor: Cursor) {
+    if (this.isRestructuring) return;
+    const hasCursor = (cell: MathBlock) => {
+      for (let node: MQNode | undefined = cursor.parent; node; ) {
+        if (node === cell) return true;
+        node = node.parent;
+      }
+      return false;
+    };
+    const isRemovable = (cells: MathBlock[]) =>
+      cells.every((cell) => cell.isEmpty() && !hasCursor(cell));
+    this.restructure(() => {
+      while (
+        this.realRowCount() > 1 &&
+        isRemovable(this.rows()[this.realRowCount() - 1])
+      ) {
+        this.removeRow(this.realRowCount() - 1);
+      }
+      while (
+        !this.hasFixedColumns &&
+        this.realColCount() > 1 &&
+        isRemovable(this.rows().map((cells) => cells[this.realColCount() - 1]))
+      ) {
+        this.removeColumn(this.realColCount() - 1);
+      }
+    });
+  }
+
+  /**
+   * Backspace/Delete at a cell's end, like NumWorks calculators:
+   * - from the first cell of a single row, unwraps the grid but keeps that cell
+   * - from the first cell of an empty row or column (going `dir`), removes it
+   * - moves to the previous real cell, or out of the grid
+   */
+  deleteOutOfCell(cell: MathBlock, dir: Direction, cursor: Cursor) {
+    const cols = this.colCount;
+    const i = this.blocks.indexOf(cell);
+    const r = Math.floor(i / cols);
+    const c = i % cols;
+    const lastRow = this.realRowCount() - 1;
+    const lastCol = this.realColCount() - 1;
+    const rows = this.rows();
+    // The row or column is removed from its first cell, going `dir`
+    const removesRow =
+      lastRow > 0 &&
+      r <= lastRow &&
+      c === (dir === L ? 0 : lastCol) &&
+      rows[r].every((x) => x.isEmpty());
+    const removesCol =
+      !this.hasFixedColumns &&
+      lastCol > 0 &&
+      c <= lastCol &&
+      r === (dir === L ? 0 : lastRow) &&
+      rows.every((cells) => cells[c].isEmpty());
+    // Backspace drops the condition of a single piecewise row
+    const isUnwrapped =
+      i === 0 &&
+      lastRow === 0 &&
+      (lastCol === 0 || (dir === L && this.hasFixedColumns));
+    // The next real cell going `dir`, never in a removed row or column
+    let j = i + dir;
+    while (this.blocks[j] && this.isPlaceholder(j)) j += dir;
+    const neighbor = this.blocks[j] as MathBlock | undefined;
+
+    if (isUnwrapped) {
+      this.blocks.slice(1).forEach((other) => other.remove());
+      MathBlock.prototype.deleteOutOf.call(cell, dir, cursor);
+    } else if (removesRow || removesCol) {
+      if (removesRow) this.removeRow(r);
+      if (removesCol) this.removeColumn(c);
+      // Without a previous cell, at the start of the one that takes its place
+      if (neighbor) cursor.insAtDirEnd(-dir as Direction, neighbor);
+      else cursor.insAtLeftEnd(this.blocks[r * this.colCount + c]);
+    } else if (neighbor) {
+      cursor.insAtDirEnd(-dir as Direction, neighbor);
+    } else {
+      cursor.insDirOf(dir, this);
+    }
+  }
+
+  /** Inserts an empty cell right of `leftCell` (0 for first position). */
+  insertCell(leftCell: MathBlock | 0) {
+    const cell = new MathBlock();
+    cell.adopt(this, leftCell, leftCell ? leftCell[R] : this.getEnd(L));
+    const cellEl = h.block('span', {}, cell);
+    if (leftCell) domFrag(cellEl).insertAfter(leftCell.domFrag());
+    else if (this.gridEl) domFrag(cellEl).prependTo(this.gridEl);
+    this.setupCell(cell);
+    cell.domFrag().addClass('mq-empty');
+    return cell;
+  }
+
+  insertRow(rowIndex: number) {
+    let left: MathBlock | 0 = this.blocks[rowIndex * this.colCount - 1] || 0;
+    for (let c = 0; c < this.colCount; c += 1) left = this.insertCell(left);
+    this.relink();
+  }
+
+  insertColumn(colIndex: number) {
+    this.rows().forEach((cells) =>
+      this.insertCell(
+        colIndex > 0 ? cells[colIndex - 1] : (cells[0][L] as MathBlock | 0)
+      )
+    );
+    this.colCount += 1;
+    this.relink();
+  }
+
+  removeRow(rowIndex: number) {
+    this.rows()[rowIndex].forEach((cell) => cell.remove());
+    this.relink();
+  }
+
+  removeColumn(colIndex: number) {
+    this.rows().forEach((cells) => cells[colIndex].remove());
+    this.colCount -= 1;
+    this.relink();
+  }
+}
+
+/**
+ * Left-braced rows of a value and a condition, for piecewise functions.
+ * The condition of the last row is optional.
+ * Parsed without any `&`, rows hold a single expression, e.g. for systems of
+ * equations.
+ */
+class Cases extends ArrayEnvironment {
+  constructor() {
+    super('cases', { [L]: '{' }, 2, 2, true);
+  }
+
+  text() {
+    const cells = ([] as MathBlock[]).concat(...this.realRows());
+    if (this.colCount === 1) {
+      return '{' + cells.map((cell) => cell.text()).join(',') + '}';
+    }
+    if (cells[cells.length - 1].isEmpty()) cells.pop();
+    return 'piecewise(' + cells.map((cell) => cell.text()).join(',') + ')';
+  }
+}
+
+/** Square-bracketed matrix. */
+class Matrix extends ArrayEnvironment {
+  constructor() {
+    super('bmatrix', { [L]: '[', [R]: ']' }, 2, 2, false);
+  }
+
+  text() {
+    return (
+      '[' +
+      this.realRows()
+        .map((cells) => '[' + cells.map((cell) => cell.text()).join(',') + ']')
+        .join('') +
+      ']'
+    );
+  }
+}
+
+const ARRAY_ENVIRONMENTS: Record<string, new () => ArrayEnvironment> = {
+  cases: Cases,
+  bmatrix: Matrix
+};
+
+// When typed, \begin inserts a cases block. When parsed, it reads the environment name.
+LatexCmds.begin = () => {
+  const node = new Cases();
+  node.parser = () =>
+    Parser.optWhitespace
+      .then(Parser.string('{'))
+      .then(Parser.regex(/^[a-z]+/i))
+      .skip(Parser.string('}'))
+      .then((env) => {
+        const Environment = ARRAY_ENVIRONMENTS[env];
+        return Environment
+          ? new Environment().bodyParser()
+          : Parser.fail('unknown environment ' + env);
+      });
+  return node;
+};
+LatexCmds.cases = Cases;
+LatexCmds.bmatrix = LatexCmds.matrix = Matrix;
 
 class MathFieldNode extends MathCommand {
   name: string;

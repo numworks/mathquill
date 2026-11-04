@@ -56,12 +56,6 @@ suite('typing with auto-replaces', function () {
       assertLatex('1\\ \\frac{2}{3}');
     });
 
-    test('mathquill-basic', function () {
-      var mq_basic = MQBasic.MathField($('<span></span>').appendTo('#mock')[0]);
-      mq_basic.typedText('1/2');
-      assert.equal(mq_basic.latex(), '\\frac{1}{2}');
-    });
-
     test('digit grouping ellipsis affects LiveFraction', () => {
       mq.config({
         enableDigitGrouping: true,
@@ -82,12 +76,6 @@ suite('typing with auto-replaces', function () {
       mq.latex('').typedText('1 2').cmd('\\choose').typedText('3');
       assertLatex('1\\ \\binom{2}{3}');
     });
-
-    test('mathquill-basic', function () {
-      var mq_basic = MQBasic.MathField($('<span></span>').appendTo('#mock')[0]);
-      mq_basic.typedText('1').cmd('\\choose').typedText('2');
-      assert.equal(mq_basic.latex(), '\\binom{1}{2}');
-    });
   });
 
   suite('EquivalentMinus', function () {
@@ -96,6 +84,20 @@ suite('typing with auto-replaces', function () {
       mq.typedText('−—–-');
       //these 4 are all the same character
       assertLatex('----');
+    });
+  });
+
+  suite('full-width forms', function () {
+    test('typed like their ASCII counterparts', function () {
+      mq.typedText('ｘ＾２＋１');
+      assertLatex('x^{2+1}');
+    });
+  });
+
+  suite('invisible operators', function () {
+    test('typing one does nothing', function () {
+      mq.typedText('2\u20622');
+      assertLatex('22');
     });
   });
 

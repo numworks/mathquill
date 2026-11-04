@@ -117,6 +117,12 @@ class MathCommand extends MathElement {
     if (textTemplate) this.textTemplate = textTemplate;
   }
 
+  reflow() {
+    // A superscript is positioned against its base, i.e. its left sibling
+    const next = this[R];
+    if (next instanceof SupSub) next.reflow();
+  }
+
   // obvious methods
   replaces(replacedFragment: Fragment) {
     replacedFragment.disown();
@@ -212,7 +218,7 @@ class MathCommand extends MathElement {
     const ancestor = antiCursor.ancestors[this.id] as MQNode;
     cursor.insAtDirEnd(-dir as Direction, ancestor);
   }
-  seek(clientX: number, cursor: Cursor) {
+  seek(clientX: number, cursor: Cursor, clientY?: number) {
     function getBounds(node: MQNode) {
       const el = node.domFrag().oneElement();
       const l = getBoundingClientRect(el).left;
@@ -251,7 +257,7 @@ class MathCommand extends MathElement {
         }
         return undefined;
       } else {
-        block.seek(clientX, cursor);
+        block.seek(clientX, cursor, clientY);
         return false;
       }
     });
@@ -599,7 +605,7 @@ class MathBlock extends MathElement {
   deleteOutOf(_dir: Direction, cursor: Cursor) {
     cursor.unwrapGramp();
   }
-  seek(clientX: number, cursor: Cursor) {
+  seek(clientX: number, cursor: Cursor, clientY?: number) {
     var node = this.getEnd(R);
     if (!node) return cursor.insAtRightEnd(this);
     const el = node.domFrag().oneElement();
@@ -613,7 +619,7 @@ class MathBlock extends MathElement {
       return cursor.insAtLeftEnd(this);
     while (clientX < getBoundingClientRect(node.domFrag().oneElement()).left)
       node = node[L] as MQNode;
-    return node.seek(clientX, cursor);
+    return node.seek(clientX, cursor, clientY);
   }
   chToCmd(ch: string, options: CursorOptions) {
     var cons;
@@ -657,7 +663,7 @@ class MathBlock extends MathElement {
     var block = latexMathParser
       .skip(eof)
       .or(all.result<false>(false))
-      .parse(latex);
+      .parse(normalizeUnicode(latex));
 
     if (block && !block.isEmpty() && block.prepareInsertionAt(cursor)) {
       block
@@ -706,8 +712,8 @@ API.StaticMath = function (APIClasses: APIClasses) {
     innerFields: InnerFields;
     static RootBlock = MathBlock;
 
-    __mathquillify(opts: ConfigOptions, _interfaceVersion: number) {
-      this.config(opts as MathQuill.v3.Config);
+    __mathquillify(opts: ConfigOptions) {
+      this.config(opts);
       // `mathquillify` calls `createTextarea`
       super.mathquillify('mq-math-mode');
       this.__controller.setupStaticField();
@@ -756,9 +762,9 @@ API.MathField = function (APIClasses: APIClasses) {
   return class MathField extends APIClasses.EditableField {
     static RootBlock = RootMathBlock;
 
-    __mathquillify(opts: ConfigOptions, interfaceVersion: number) {
-      this.config(opts as MathQuill.v3.Config);
-      if (interfaceVersion > 1) this.__controller.root.reflow = noop;
+    __mathquillify(opts: ConfigOptions) {
+      this.config(opts);
+      this.__controller.root.reflow = noop;
       super.mathquillify('mq-editable-field mq-math-mode');
       // TODO: Why does this need to be deleted (contrary to the type definition)? Could we set it to `noop` instead?
       delete (this.__controller.root as any).reflow;

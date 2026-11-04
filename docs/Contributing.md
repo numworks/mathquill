@@ -4,12 +4,6 @@ Install [Node](http://nodejs.org/#download) if needed. Then run `make`. This ins
 
 For developing on MathQuill, run `make dev`. This will skip minifying MathQuill, which can be annoyingly slow.
 
-## Building a Smaller MathQuill
-
-`make basic` builds a stripped-down version of MathQuill for basic mathematics, without advanced LaTeX commands. This version doesn't allow typed LaTeX backslash commands with `\` or text blocks with `$`, and also won't render any LaTeX commands that can't by typed without `\`. This version of MathQuill's JS is only somewhat smaller, but the font is like 100x smaller.
-
-To run this smaller version, serve and load `mathquill-basic.{js,min.js,css}` and `fonts/Symbola-basic.{eot,ttf}` instead.
-
 # Testing
 
 Run `make test`, which builds `mathquill.test.js`. Open `test/unit.html` in your browser to see the result of the unit tests. Open `test/visual.html` to see how a variety of expressions are rendering on your branch.

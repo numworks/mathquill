@@ -221,4 +221,21 @@ suite('SupSub', function () {
       assert.equal(mq.latex(), 'x_{2.3}+1');
     });
   });
+
+  test('superscript is raised above a tall base only', function () {
+    function supRaise() {
+      return (
+        parseFloat(mq.el().querySelector('.mq-sup').style.marginBottom) || 0
+      );
+    }
+    mq.latex('x^{2}');
+    const regularRaise = supRaise();
+    mq.latex('\\left(\\frac{1}{2}\\right)^{2}');
+    const tallRaise = supRaise();
+    assert.ok(tallRaise > regularRaise);
+    // Shrinking the base lowers the superscript back
+    mq.moveToLeftEnd().keystroke('Right Shift-Right Backspace');
+    assert.equal(mq.latex(), '\\left(\\right)^{2}');
+    assert.ok(supRaise() < tallRaise);
+  });
 });

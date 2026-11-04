@@ -11,20 +11,23 @@ interface InternalMathQuillInstance {
   id: number;
   data: { [key: string]: any };
   mathquillify(classNames: string): void;
-  __mathquillify(
-    opts: ConfigOptions,
-    _interfaceVersion: number
-  ): IBaseMathQuill;
+  __mathquillify(opts: ConfigOptions): IBaseMathQuill;
 }
 
-interface IBaseMathQuill extends BaseMathQuill, InternalMathQuillInstance {}
+interface IBaseMathQuill extends BaseMathQuill, InternalMathQuillInstance {
+  // Narrows the public `any` typing
+  __controller: Controller;
+}
 
 interface IBaseMathQuillClass {
   new (ctrlr: Controller): IBaseMathQuill;
   RootBlock: typeof MathBlock;
 }
 
-interface IEditableField extends EditableMathQuill, InternalMathQuillInstance {}
+interface IEditableField extends EditableMathQuill, InternalMathQuillInstance {
+  // Narrows the public `any` typing
+  __controller: Controller;
+}
 
 interface IEditableFieldClass {
   new (ctrlr: Controller): IEditableField;
@@ -78,20 +81,9 @@ type AutoDict = {
   [id: string]: any;
 };
 
-type SubstituteKeyboardEvents = (
-  el: $,
-  controller: Controller
-) => {
-  select: (text: string) => void;
-};
-
 class Options {
-  constructor(public version: 1 | 2 | 3) {}
-
   ignoreNextMousedown: (_el: MouseEvent) => boolean;
   substituteTextarea: (tabbable?: boolean) => HTMLElement;
-  /** Only used in interface versions 1 and 2. */
-  substituteKeyboardEvents: SubstituteKeyboardEvents;
 
   restrictMismatchedBrackets?: boolean | 'none';
   typingSlashCreatesNewFraction?: boolean;
@@ -132,105 +124,23 @@ class Options {
     APIClasses: APIClasses;
   };
   scrollAnimationDuration?: number;
-
-  jQuery: $ | undefined;
-  assertJquery() {
-    pray('Interface versions > 2 do not depend on JQuery', this.version <= 2);
-    pray('JQuery is set for interface v < 3', this.jQuery);
-    return this.jQuery;
-  }
 }
 
-class Progenote {}
-
-/**
- * Interface Versioning (#459, #495) to allow us to virtually guarantee
- * backcompat. v0.10.x introduces it, so for now, don't completely break the
- * API for people who don't know about it, just complain with console.warn().
- *
- * The methods are shimmed in outro.js so that MQ.MathField.prototype etc can
- * be accessed.
- */
-var insistOnInterVer = function () {
-  if (window.console)
-    console.warn(
-      'You are using the MathQuill API without specifying an interface version, ' +
-        'which will fail in v1.0.0. Easiest fix is to do the following before ' +
-        'doing anything else:\n' +
-        '\n' +
-        '    MathQuill = MathQuill.getInterface(1);\n' +
-        '    // now MathQuill.MathField() works like it used to\n' +
-        '\n' +
-        'See also the "`dev` branch (2014–2015) → v0.10.0 Migration Guide" at\n' +
-        '  https://github.com/mathquill/mathquill/wiki/%60dev%60-branch-(2014%E2%80%932015)-%E2%86%92-v0.10.0-Migration-Guide'
-    );
-};
 // globally exported API object
-
-let MQ1: any;
-function MathQuill(el: HTMLElement) {
-  insistOnInterVer();
-  if (!MQ1) {
-    MQ1 = getInterface(1);
+var MathQuill = {
+  VERSION: '{VERSION}',
+  getInterface,
+  noConflict() {
+    window.MathQuill = origMathQuill;
+    return MathQuill;
   }
-  return MQ1(el);
-}
-
-MathQuill.prototype = Progenote.prototype;
-MathQuill.VERSION = '{VERSION}';
-MathQuill.interfaceVersion = function (v: number) {
-  // shim for #459-era interface versioning (ended with #495)
-  if (v !== 1) throw 'Only interface version 1 supported. You specified: ' + v;
-  insistOnInterVer = function () {
-    if (window.console)
-      console.warn(
-        'You called MathQuill.interfaceVersion(1); to specify the interface ' +
-          'version, which will fail in v1.0.0. You can fix this easily by doing ' +
-          'this before doing anything else:\n' +
-          '\n' +
-          '    MathQuill = MathQuill.getInterface(1);\n' +
-          '    // now MathQuill.MathField() works like it used to\n' +
-          '\n' +
-          'See also the "`dev` branch (2014–2015) → v0.10.0 Migration Guide" at\n' +
-          '  https://github.com/mathquill/mathquill/wiki/%60dev%60-branch-(2014%E2%80%932015)-%E2%86%92-v0.10.0-Migration-Guide'
-      );
-  };
-  insistOnInterVer();
-  return MathQuill;
 };
-MathQuill.getInterface = getInterface;
 
-var MIN = (getInterface.MIN = 1),
-  MAX = (getInterface.MAX = 3);
-
-function getInterface(v: 1): MathQuill.v1.API;
-function getInterface(v: 2): MathQuill.v1.API;
-function getInterface(v: 3): MathQuill.v3.API;
-function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
-  if (v !== 1 && v !== 2 && v !== 3)
-    throw (
-      'Only interface versions between ' +
-      MIN +
-      ' and ' +
-      MAX +
-      ' supported. You specified: ' +
-      v
-    );
-
-  const version = v;
-
-  if (version < 3) {
-    const jQuery = (window as any).jQuery;
-    if (!jQuery)
-      throw `MathQuill interface version ${version} requires jQuery 1.5.2+ to be loaded first`;
-    Options.prototype.jQuery = jQuery;
-  }
-
+function getInterface(): MathQuill.v3.API {
   const optionProcessors: OptionProcessors = {
     ...baseOptionProcessors,
     handlers: (handlers) => ({
-      // casting to the v3 version of this type
-      fns: (handlers as HandlerOptions) || {},
+      fns: handlers || {},
       APIClasses
     })
   };
@@ -238,15 +148,6 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
   function config(currentOptions: CursorOptions, newOptions: ConfigOptions) {
     for (const name in newOptions) {
       if (newOptions.hasOwnProperty(name)) {
-        if (name === 'substituteKeyboardEvents' && version >= 3) {
-          throw new Error(
-            [
-              "As of interface version 3, the 'substituteKeyboardEvents'",
-              "option is no longer supported. Use 'overrideTypedText' and",
-              "'overrideKeystroke' instead."
-            ].join(' ')
-          );
-        }
         var value = (newOptions as any)[name]; // TODO - think about typing this better
         var processor = (optionProcessors as any)[name]; // TODO - validate option processors better
         (currentOptions as any)[name] = processor ? processor(value) : value; // TODO - think about typing better
@@ -254,10 +155,10 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
     }
   }
 
-  const BaseOptions =
-    version < 3 ? Options : class BaseOptions extends Options {};
+  // Per-interface defaults, set by `MQ.config`
+  class BaseOptions extends Options {}
 
-  abstract class AbstractMathQuill extends Progenote implements IBaseMathQuill {
+  abstract class AbstractMathQuill implements IBaseMathQuill {
     __controller: Controller;
     __options: CursorOptions;
     id: number;
@@ -265,17 +166,13 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
     abstract revert(): HTMLElement;
 
     constructor(ctrlr: Controller) {
-      super();
       this.__controller = ctrlr;
       this.__options = ctrlr.options;
       this.id = ctrlr.id;
       this.data = ctrlr.data;
     }
 
-    abstract __mathquillify(
-      opts: ConfigOptions,
-      _interfaceVersion: number
-    ): IBaseMathQuill;
+    abstract __mathquillify(opts: ConfigOptions): IBaseMathQuill;
 
     mathquillify(classNames: string) {
       var ctrlr = this.__controller,
@@ -299,7 +196,7 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
           .removeClass('mq-editable-field mq-math-mode mq-text-mode')
           .empty()
           .append(contents);
-        return version < 3 ? (this.__options.assertJquery()(el) as any) : el;
+        return el;
       };
     }
 
@@ -309,6 +206,11 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
     }
     getAriaLabel() {
       return this.__controller.getAriaLabel();
+    }
+    // Also available on static fields
+    select() {
+      this.__controller.selectAll();
+      return this;
     }
     config(opts: ConfigOptions) {
       config(this.__options, opts);
@@ -342,8 +244,7 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
       return this.__controller.root
         .domFrag()
         .oneElement()
-        .innerHTML.replace(/ jQuery\d+="(?:\d+|null)"/g, '') // TODO remove when jQuery is completely gone
-        .replace(/ mathquill-(?:command|block)-id="?\d+"?/g, '')
+        .innerHTML.replace(/ mathquill-(?:command|block)-id="?\d+"?/g, '')
         .replace(/<span class="?mq-cursor( mq-blink)?"?>.?<\/span>/i, '')
         .replace(/ mq-hasCursor|mq-hasCursor ?/, '')
         .replace(/ class=(""|(?= |>))/g, '');
@@ -376,8 +277,9 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
       this.__controller.editablesTextareaEvents();
       return this;
     }
-    select() {
-      this.__controller.selectAll();
+    deleteSelection() {
+      this.__controller.cursor.deleteSelection();
+      this.__controller.handle('edit');
       return this;
     }
     clearSelection() {
@@ -562,10 +464,6 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
   };
   (MQ as any).EditableField.prototype = EditableField.prototype;
 
-  if (version < 3) {
-    (MQ as any).saneKeyboardEvents = defaultSubstituteKeyboardEvents;
-  }
-
   function createEntrypoint<
     K extends keyof typeof API,
     MQClass extends IBaseMathQuillClass | IEditableFieldClass
@@ -584,10 +482,10 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
       var ctrlr = new Controller(
         new APIClass.RootBlock() as ControllerRoot,
         el,
-        new BaseOptions(version)
+        new BaseOptions()
       );
       ctrlr.KIND_OF_MQ = kind;
-      return new APIClass(ctrlr).__mathquillify(opts || {}, version);
+      return new APIClass(ctrlr).__mathquillify(opts || {});
     }
     mqEntrypoint.prototype = APIClass.prototype;
     return mqEntrypoint;
@@ -595,10 +493,6 @@ function getInterface(v: number): MathQuill.v3.API | MathQuill.v1.API {
   return MQ;
 }
 
-MathQuill.noConflict = function () {
-  window.MathQuill = origMathQuill;
-  return MathQuill;
-};
 var origMathQuill = window.MathQuill;
 window.MathQuill = MathQuill;
 

@@ -30,6 +30,22 @@ var cancelSelectionOnEdit:
   });
 })();
 
+function isWordPart(node: NodeRef) {
+  return (
+    node instanceof Digit ||
+    node instanceof Letter ||
+    (!!node && node.ctrlSeq === '.')
+  );
+}
+
+function isNegativeSign(node: NodeRef) {
+  return (
+    node instanceof BinaryOperator &&
+    node.ctrlSeq === '-' &&
+    !node.isBinaryOperator()
+  );
+}
+
 class Controller_mouse extends Controller_latex {
   private handleMouseDown = (e: MouseEvent) => {
     const rootElement = closest(
@@ -51,6 +67,10 @@ class Controller_mouse extends Controller_latex {
 
     e.preventDefault(); // doesn't work in IE≤8, but it's a one-line fix:
     (e.target as any).unselectable = true; // http://jsbin.com/yagekiji/1 // TODO - no idea what this unselectable property is
+
+    // Other buttons keep the cursor and selection, e.g. for a context menu to
+    // copy the selection
+    if (e.button !== 0) return;
 
     if (cursor.options.ignoreNextMousedown(e)) return;
 
@@ -123,6 +143,15 @@ class Controller_mouse extends Controller_latex {
       if (wasEdited) return;
     }
 
+    // Like native text inputs, a double click selects a word, a triple click
+    // selects the whole field
+    if (e.detail >= 2) {
+      cancelSelectionOnEdit = undefined;
+      if (e.detail === 2) ctrlr.selectWordAt(e.target as HTMLElement | null);
+      else ctrlr.selectAll();
+      return;
+    }
+
     cursor.blink = noop;
     ctrlr
       .seek(e.target as HTMLElement | null, e.clientX, e.clientY)
@@ -144,33 +173,59 @@ class Controller_mouse extends Controller_latex {
     this.container.removeEventListener('mousedown', this.handleMouseDown);
   }
 
-  seek(targetElm: Element | null, clientX: number, _clientY: number) {
-    var cursor = this.notify('select').cursor;
-    var node;
-
+  /** The MathQuill node of the target, or the root if there is none */
+  private getNodeOfTarget(targetElm: Element | null): MQNode {
     // we can click on an element that is deeply nested past the point
     // that mathquill knows about. We need to traverse up to the first
     // node that mathquill is aware of
     while (targetElm) {
       // try to find the MQ Node associated with the DOM Element
-      node = NodeBase.getNodeOfElement(targetElm);
-      if (node) break;
+      const node = NodeBase.getNodeOfElement(targetElm);
+      if (node) return node as MQNode;
 
       // must be too deep, traverse up to the parent DOM Element
       targetElm = targetElm.parentElement;
     }
+    return this.root;
+  }
 
-    // Could not find any nodes, just use the root
-    if (!node) {
-      node = this.root;
+  /* Selects the run of digits and letters under the target with its negative
+   * sign, or else the node under it, or the whole field when clicking on blank
+   * space. */
+  selectWordAt(targetElm: Element | null) {
+    const node = this.getNodeOfTarget(targetElm);
+    if (node instanceof MathBlock) {
+      if (node === this.root || node.isEmpty()) this.selectAll();
+      else
+        this.selectSiblings(node.getEnd(L) as MQNode, node.getEnd(R) as MQNode);
+      return;
     }
+    let first = node;
+    let last = node;
+    if (isNegativeSign(node) && isWordPart(node[R])) {
+      first = last = node[R] as MQNode;
+    }
+    if (isWordPart(first)) {
+      while (isWordPart(first[L])) first = first[L] as MQNode;
+      while (isWordPart(last[R])) last = last[R] as MQNode;
+      if (isNegativeSign(first[L])) first = first[L] as MQNode;
+    }
+    this.selectSiblings(first, last);
+  }
+
+  seek(targetElm: Element | null, clientX: number, clientY: number) {
+    var cursor = this.notify('select').cursor;
+    var node = this.getNodeOfTarget(targetElm);
 
     // don't clear selection until after getting node from target, in case
     // target was selection span, otherwise target will have no parent and will
     // seek from root, which is less accurate (e.g. fraction)
-    cursor.clearSelection().show();
+    cursor.clearSelection();
+    // A static field's cursor is only used for selection: showing it would
+    // draw it when it lands inside an inner editable field
+    if (this.editable) cursor.show();
 
-    node.seek(clientX, cursor);
+    node.seek(clientX, cursor, clientY);
     this.scrollHoriz(); // before .selectFrom when mouse-selecting, so
     // always hits no-selection case in scrollHoriz and scrolls slower
     return this;

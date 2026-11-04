@@ -373,7 +373,8 @@ class NodeBase {
   mathspeak(_options?: MathspeakOptions) {
     return '';
   }
-  seek(_clientX: number, _cursor: Cursor) {}
+  /** Places the cursor at a click; `clientY` is only used by some commands. */
+  seek(_clientX: number, _cursor: Cursor, _clientY?: number) {}
   siblingDeleted(_options: CursorOptions, _dir: Direction) {}
   siblingCreated(_options: CursorOptions, _dir: Direction) {}
   finalizeInsert(_options: CursorOptions, _cursor: Cursor) {}

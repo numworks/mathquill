@@ -74,4 +74,78 @@ suite('paste', function () {
       assertLatex('sqrt1+');
     });
   });
+
+  suite('mathematical alphanumeric symbols', function () {
+    test('styled letters and digits', function () {
+      simulatePaste(mq, '𝑦=2𝑥+𝟏');
+      assertLatex('y=2x+1');
+    });
+    test('italic h from the letterlike symbols block', function () {
+      simulatePaste(mq, 'ℎ');
+      assertLatex('h');
+    });
+    test('styled greek letters', function () {
+      simulatePaste(mq, '2𝜋');
+      assertLatex('2\\pi');
+    });
+    test('through the latex API', function () {
+      mq.latex('𝐱^2');
+      assertLatex('x^{2}');
+    });
+  });
+
+  suite('full-width forms', function () {
+    test('pasted as their ASCII counterparts', function () {
+      simulatePaste(mq, 'ｙ＝２ｘ－１');
+      assertLatex('y=2x-1');
+    });
+  });
+
+  suite('invisible operators', function () {
+    test('function application after a function name', function () {
+      simulatePaste(mq, 'sin\u2061(𝑥)');
+      assertLatex('\\sin(x)');
+    });
+    test('invisible times', function () {
+      simulatePaste(mq, '2\u2062𝑥');
+      assertLatex('2x');
+    });
+  });
+
+  suite('superscripts and subscripts', function () {
+    test('negative exponent', function () {
+      simulatePaste(mq, '𝑥⁻¹');
+      assertLatex('x^{-1}');
+    });
+    test('consecutive superscripts form a single exponent', function () {
+      simulatePaste(mq, 'x²³');
+      assertLatex('x^{23}');
+    });
+    test('subscript index', function () {
+      simulatePaste(mq, 'uₙ₊₁=2uₙ');
+      assertLatex('u_{n+1}=2u_{n}');
+    });
+    test('subscript followed by superscript', function () {
+      simulatePaste(mq, 'x₁²');
+      assertLatex('x_{1}^{2}');
+    });
+    test('kept as is in text', function () {
+      mq.latex('\\text{χ²}');
+      assertLatex('\\text{χ²}');
+    });
+  });
+
+  suite('multiplication dots', function () {
+    test('middle dot, dot operator and bullet operator', function () {
+      simulatePaste(mq, '2·3⋅4');
+      assertLatex('2\\cdot3\\cdot4');
+    });
+  });
+
+  suite('prime', function () {
+    test('prime symbol', function () {
+      simulatePaste(mq, 'f′(x)');
+      assertLatex("f'(x)");
+    });
+  });
 });

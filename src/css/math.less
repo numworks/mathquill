@@ -5,12 +5,24 @@
 @contract-margin: -0.01em;
 @ellipsis-separator: 0.14em;
 @ellipsis-internal-sep: 0.009em;
+// Nested content (scripts, fractions, bounds, root indices) shrinks by this ratio at each level…
+@nested-shrink: 95%;
+// …until they reach this ratio of the field's font size
+@nested-min-size: 0.85;
+@nested-font-size: ~'min(100%, max(@{nested-shrink}, @{nested-min-size} * var(--mq-field-font-size)))';
+
+// Registered so it inherits as the outermost field's font size rather than as `1em`
+@property --mq-field-font-size {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
 
 .mq-root-block,
 .mq-math-mode .mq-root-block {
   .inline-block;
   width: 100%;
-  padding: 2px;
+  padding: (2 * @px);
   .box-sizing(border-box); // supported by IE8+: http://caniuse.com/css3-boxsizing
   white-space: nowrap;
   overflow: hidden;
@@ -75,6 +87,10 @@
   font-style: normal;
   font-size: 115%;
   line-height: 1;
+
+  &:not(.mq-math-mode *) {
+    --mq-field-font-size: 1em;
+  }
 
   .inline-block;
   .mq-non-leaf,
@@ -184,7 +200,7 @@
     }
 
     > .mq-supsub {
-      font-size: 80%;
+      font-size: @nested-font-size;
       vertical-align: -1.1em;
       padding-right: 0.2em;
 
@@ -211,12 +227,12 @@
   }
 
   .mq-overline {
-    border-top: 1px solid;
-    margin-top: 1px;
+    border-top: @px solid;
+    margin-top: @px;
   }
   .mq-underline {
-    border-bottom: 1px solid;
-    margin-bottom: 1px;
+    border-bottom: @px solid;
+    margin-bottom: @px;
   }
 
   ////
@@ -238,7 +254,7 @@
   //   See also .fraction
   .mq-supsub {
     text-align: left;
-    font-size: 90%;
+    font-size: @nested-font-size;
     vertical-align: -0.5em;
 
     &.mq-sup-only {
@@ -262,16 +278,10 @@
     .mq-binary-operator {
       padding: 0 0.1em;
     }
-
-    // special styles for fractions
-    // within sup/sub.
-    .mq-fraction {
-      font-size: 70%;
-    }
   }
 
   sup.mq-nthroot {
-    font-size: 80%;
+    font-size: @nested-font-size;
     vertical-align: 0.8em;
     margin-right: -0.6em;
     margin-left: 0.2em;
@@ -291,7 +301,7 @@
   .mq-bracket-r {
     position: absolute;
     top: 0;
-    bottom: 2px;
+    bottom: (2 * @px);
   }
   .mq-bracket-l {
     left: 0;
@@ -303,6 +313,28 @@
     position: relative;
   }
 
+  .mq-brace {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+
+    svg {
+      position: static;
+      display: block;
+      flex: none;
+      height: auto;
+    }
+
+    .mq-brace-stretch {
+      flex: 1 1 0;
+      min-height: 0;
+    }
+  }
+
   .mq-array {
     vertical-align: middle;
     text-align: center;
@@ -310,6 +342,68 @@
 
   .mq-array > span {
     display: block;
+  }
+
+  // array environments (cases, matrices)
+  // Placeholder cells are only shown while editing, see ArrayEnvironment
+  .mq-grid {
+    display: inline-grid;
+    grid-template-columns: repeat(var(--mq-grid-columns), auto);
+    column-gap: 0.8em;
+    justify-items: center;
+    align-items: baseline;
+    padding: 0 0.2em;
+  }
+
+  .mq-grid > span {
+    padding: 0.1em 0;
+  }
+
+  .mq-grid:has(.mq-hasCursor) {
+    grid-template-columns: repeat(var(--mq-grid-all-columns), auto);
+  }
+
+  .mq-grid:not(:has(.mq-hasCursor)) > .mq-grid-placeholder {
+    display: none;
+  }
+
+  .mq-grid:not(:has(.mq-hasCursor)) > .mq-grid-optional.mq-empty {
+    visibility: hidden;
+  }
+
+  .mq-grid > .mq-grid-placeholder.mq-empty {
+    opacity: 0.5;
+  }
+
+  .mq-cases .mq-grid {
+    justify-items: start;
+    padding-right: 0.5em;
+    // Fits the comma with a space on each side
+    column-gap: 1.25em;
+  }
+
+  // Comma between a value and its condition, drawn by the condition cell so
+  // that it can't be edited
+  .mq-cases .mq-grid > .mq-grid-separated::before {
+    content: ',';
+    display: inline-block;
+    width: 0;
+    position: relative;
+    left: -0.75em;
+  }
+
+  // Like on NumWorks calculators, the comma of a missing condition is dimmed
+  // while editing, and hidden otherwise
+  .mq-cases
+    .mq-grid
+    > .mq-grid-separated.mq-empty:not(.mq-grid-placeholder)::before {
+    opacity: 0.5;
+  }
+
+  .mq-cases
+    .mq-grid:not(:has(.mq-hasCursor))
+    > .mq-grid-separated.mq-empty::before {
+    visibility: hidden;
   }
 
   ////
@@ -335,7 +429,7 @@
   //   obsoletes the &nbsp; in HTML template, but needs cross-browser
   //   testing. See also .supsub
   .mq-fraction {
-    font-size: 90%;
+    font-size: @nested-font-size;
     text-align: center;
     vertical-align: -0.4em;
     padding: 0 0.2em;
@@ -368,7 +462,7 @@
   }
 
   .mq-denominator {
-    border-top: 1px solid;
+    border-top: @px solid;
     float: right; // take out of normal flow to manipulate baseline
     width: 100%;
     padding: 0.1em;
@@ -384,7 +478,7 @@
   // square roots
   .mq-sqrt-prefix {
     position: absolute;
-    top: 1px;
+    top: @px;
     bottom: 0.15em;
     width: 0.95em;
   }
@@ -394,13 +488,13 @@
   }
 
   .mq-sqrt-stem {
-    border-top: 1px solid;
-    margin-top: 1px;
+    border-top: @px solid;
+    margin-top: @px;
     margin-left: 0.9em;
     padding-left: 0.15em;
     padding-right: 0.2em;
     margin-right: 0.1em;
-    padding-top: 1px;
+    padding-top: @px;
   }
 
   .mq-diacritic-above {
@@ -441,7 +535,7 @@
     }
     .mq-from,
     .mq-to {
-      font-size: 80%;
+      font-size: @nested-font-size;
     }
     .mq-from {
       float: right; /* take out of normal flow to manipulate baseline */
@@ -456,21 +550,21 @@
   }
 
   .mq-overarc {
-    border-top: 1px solid;
+    border-top: @px solid;
     -webkit-border-top-right-radius: 50% 0.3em;
     -moz-border-radius-topright: 50% 0.3em;
     border-top-right-radius: 50% 0.3em;
     -webkit-border-top-left-radius: 50% 0.3em;
     -moz-border-radius-topleft: 50% 0.3em;
     border-top-left-radius: 50% 0.3em;
-    margin-top: 1px;
+    margin-top: @px;
     padding-top: 0.15em;
   }
 
   .mq-overarrow {
     min-width: 0.5em;
-    border-top: 1px solid;
-    margin-top: 1px;
+    border-top: @px solid;
+    margin-top: @px;
     padding-top: 0.2em;
     text-align: center;
     position: relative;

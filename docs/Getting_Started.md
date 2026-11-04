@@ -2,16 +2,13 @@
 
 Download [the latest release](https://github.com/mathquill/mathquill/releases/latest) or [build from source](Contributing.md#building-and-testing).
 
-MathQuill depends on [jQuery 1.5.2+](http://jquery.com), we recommend the [Google CDN-hosted copy](http://code.google.com/apis/libraries/devguide.html#jquery).
-
 Load MathQuill with something like (order matters):
 
 ```html
 <link rel="stylesheet" href="/path/to/mathquill.css" />
-<script src="https://ajax.googleapis.com/ajax/libs/jquery/1.11.0/jquery.min.js"></script>
 <script src="/path/to/mathquill.js"></script>
 <script>
-  var MQ = MathQuill.getInterface(3);
+  var MQ = MathQuill.getInterface();
 </script>
 ```
 

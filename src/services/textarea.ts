@@ -22,11 +22,6 @@ function generateUUID(): string {
   });
 }
 
-function defaultSubstituteKeyboardEvents(jq: $, controller: Controller) {
-  return saneKeyboardEvents(jq[0] as HTMLTextAreaElement, controller);
-}
-Options.prototype.substituteKeyboardEvents = defaultSubstituteKeyboardEvents;
-
 class Controller extends Controller_scrollHoriz {
   selectFn: (text: string) => void = noop;
 
@@ -130,19 +125,8 @@ class Controller extends Controller_scrollHoriz {
     const textarea = ctrlr.getTextarea();
     const textareaSpan = ctrlr.getTextareaSpan();
 
-    if (this.options.version < 3) {
-      const $ = this.options.assertJquery();
-      var keyboardEventsShim = this.options.substituteKeyboardEvents(
-        $(textarea),
-        this
-      );
-      this.selectFn = function (text: string) {
-        keyboardEventsShim.select(text);
-      };
-    } else {
-      const { select } = saneKeyboardEvents(textarea, this);
-      this.selectFn = select;
-    }
+    const { select } = saneKeyboardEvents(textarea, this);
+    this.selectFn = select;
 
     domFrag(this.container).prepend(domFrag(textareaSpan));
     this.addEditableFocusBlurListeners();
@@ -170,6 +154,8 @@ class Controller extends Controller_scrollHoriz {
   }
   typedText(ch: string) {
     if (ch === '\n') return this.handle('enter');
+    ch = normalizeUnicode(ch);
+    if (!ch) return;
     var cursor = this.notify(undefined).cursor;
     cursor.parent.write(cursor, ch);
     this.scrollHoriz();

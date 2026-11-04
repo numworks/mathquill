@@ -160,6 +160,113 @@ suite('saneKeyboardEvents', function () {
     trigger.keypress(el[0], 'Backspace');
   });
 
+  suite('dead ^', function () {
+    var typed;
+    setup(function () {
+      typed = '';
+      saneKeyboardEvents(
+        el[0],
+        mockController({
+          keystroke: noop,
+          typedText: function (text) {
+            typed += text;
+          }
+        })
+      );
+    });
+
+    // Dead ^ followed by another key, as with an AZERTY keyboard
+    function composeWith(key, composed, done, check) {
+      trigger.keydown(el[0], 'Dead');
+      el[0].dispatchEvent(new CompositionEvent('compositionstart'));
+      el.val('^');
+      el[0].dispatchEvent(
+        new CompositionEvent('compositionupdate', { data: '^' })
+      );
+      trigger.input(el[0]);
+      trigger.keyup(el[0], 'Dead');
+      setTimeout(function () {
+        assert.equal(typed, '^', '^ is typed before the composition ends');
+        trigger.keydown(el[0], key);
+        el.val(composed);
+        el[0].dispatchEvent(
+          new CompositionEvent('compositionend', { data: composed })
+        );
+        trigger.input(el[0]);
+        trigger.keyup(el[0], key);
+        setTimeout(function () {
+          check();
+          assert.equal(el.val(), '', 'the textarea is emptied');
+          done();
+        });
+      });
+    }
+
+    test('followed by a digit', function (done) {
+      composeWith('2', '^2', done, function () {
+        assert.equal(typed, '^2');
+      });
+    });
+
+    test('followed by a letter it composes with', function (done) {
+      composeWith('e', 'ê', done, function () {
+        assert.equal(typed, '^e');
+      });
+    });
+
+    test('followed by space', function (done) {
+      composeWith(' ', '^', done, function () {
+        assert.equal(typed, '^');
+      });
+    });
+  });
+
+  test('circumflexed letter typed without composition', function (done) {
+    var typed = '';
+    saneKeyboardEvents(
+      el[0],
+      mockController({
+        keystroke: noop,
+        typedText: function (text) {
+          typed += text;
+        }
+      })
+    );
+
+    trigger.keydown(el[0], 'e');
+    el.val('ê');
+    trigger.input(el[0]);
+    trigger.keyup(el[0], 'e');
+    setTimeout(function () {
+      assert.equal(typed, '^e');
+      done();
+    });
+  });
+
+  test('several characters typed at once', function (done) {
+    var typed = '';
+    saneKeyboardEvents(
+      el[0],
+      mockController({
+        keystroke: noop,
+        typedText: function (text) {
+          typed += text;
+        }
+      })
+    );
+
+    // Dead ^ followed by 2 without composition events, as on Windows
+    trigger.keydown(el[0], '2');
+    el.val('^2');
+    trigger.input(el[0]);
+    trigger.keyup(el[0], '2');
+    setTimeout(function () {
+      assert.equal(typed, '^2');
+      assert.equal(el.val(), '', 'the textarea is emptied');
+      done();
+    });
+  });
+
   suite('select', function () {
     test("select populates the textarea but doesn't call .typedText()", function () {
       var shim = saneKeyboardEvents(el[0], mockController({ keystroke: noop }));

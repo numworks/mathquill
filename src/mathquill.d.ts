@@ -1,101 +1,15 @@
 declare namespace MathQuill {
   /** The global MathQuill object */
   interface MathQuill {
-    getInterface(version: 1): v1.API;
-    getInterface(version: 2): v1.API;
-    getInterface(version: 3): v3.API;
+    getInterface(): v3.API;
   }
 
   type Direction = -1 | 1;
 
   namespace v3 {
-    type HandlersWithDirection = v1.HandlersWithDirection;
-    type HandlersWithoutDirection = v1.HandlersWithoutDirection;
-    type HandlerOptions = v1.HandlerOptions<BaseMathQuill>;
-    type EmbedOptions = v1.EmbedOptions;
-    type EmbedOptionsData = v1.EmbedOptionsData;
-
-    type Config = Omit<v1.Config, 'substituteKeyboardEvents' | 'handlers'> & {
-      handlers?: HandlerOptions;
-    };
-
-    interface BaseMathQuill {
-      id: number;
-      data: { [key: string]: any };
-      revert: () => HTMLElement;
-      reflow: () => void;
-      el: () => HTMLElement;
-      getAriaLabel(): string;
-      html: () => string;
-      mathspeak: () => string;
-      text(): string;
-      selection(): {
-        latex: string;
-        startIndex: number;
-        endIndex: number;
-      };
-
-      //chainable methods
-      config(opts: Config): this;
-      latex(latex: string): this;
-      latex(): string;
-      setAriaLabel(str: string): this;
-      blur(): this;
-      focus(): this;
-    }
-
-    interface EditableMathQuill extends BaseMathQuill {
-      select: () => EditableMathQuill;
-      moveToRightEnd: () => EditableMathQuill;
-      moveToLeftEnd: () => EditableMathQuill;
-      cmd: (latex: string) => EditableMathQuill;
-      write: (latex: string) => EditableMathQuill;
-      keystroke: (key: string, evt?: KeyboardEvent) => EditableMathQuill;
-      typedText: (text: string) => EditableMathQuill;
-      clearSelection: () => EditableMathQuill;
-      getAriaPostLabel: () => string;
-      setAriaPostLabel: (str: string, timeout?: number) => EditableMathQuill;
-      ignoreNextMousedown: (func: () => boolean) => EditableMathQuill;
-      clickAt: (x: number, y: number, el: HTMLElement) => EditableMathQuill;
-    }
-
-    interface API {
-      (el: HTMLElement): BaseMathQuill | null;
-
-      StaticMath(el: null | undefined): null;
-      StaticMath(el: HTMLElement, config?: Config): BaseMathQuill;
-
-      MathField(el: null | undefined): null;
-      MathField(el: HTMLElement, config?: Config): EditableMathQuill;
-
-      InnerMathField(el: null | undefined): null;
-      InnerMathField(el: HTMLElement, config?: Config): EditableMathQuill;
-
-      TextField?: {
-        (el: null | undefined): null;
-        (el: HTMLElement, config?: Config): EditableMathQuill;
-      };
-
-      L: -1;
-      R: 1;
-      config(options: Config): void;
-      registerEmbed(
-        name: string,
-        options: (data: v1.EmbedOptionsData) => v1.EmbedOptions
-      ): void;
-    }
-  }
-
-  namespace v1 {
-    interface Config<$ = DefaultJquery> {
+    interface Config {
       ignoreNextMousedown?: (_el: MouseEvent) => boolean;
       substituteTextarea?: () => HTMLElement;
-      substituteKeyboardEvents?: (
-        textarea: $,
-        controller: unknown
-      ) => {
-        select: (text: string) => void;
-      };
 
       restrictMismatchedBrackets?: boolean | 'none';
       typingSlashCreatesNewFraction?: boolean;
@@ -129,12 +43,7 @@ declare namespace MathQuill {
       quietEmptyDelimiters?: string;
       disableAutoSubstitutionInSubscripts?: boolean | { except: string };
       interpretTildeAsSim?: boolean;
-      handlers?: HandlerOptions<BaseMathQuill<$>>;
-    }
-
-    interface Handler<MQClass> {
-      (mq: MQClass): void;
-      (dir: Direction, mq: MQClass): void;
+      handlers?: HandlerOptions;
     }
 
     type HandlersWithDirection = 'moveOutOf' | 'deleteOutOf' | 'selectOutOf';
@@ -145,45 +54,17 @@ declare namespace MathQuill {
       | 'downOutOf'
       | 'edited'
       | 'edit';
-    type HandlerOptions<MQClass = unknown> = Partial<
+    type HandlerOptions = Partial<
       {
-        [K in HandlersWithDirection]: (dir: Direction, mq: MQClass) => void;
+        [K in HandlersWithDirection]: (
+          dir: Direction,
+          mq: BaseMathQuill
+        ) => void;
       } & {
-        [K in HandlersWithoutDirection]: (mq: MQClass) => void;
+        [K in HandlersWithoutDirection]: (mq: BaseMathQuill) => void;
       }
     >;
     type HandlerName = keyof HandlerOptions;
-
-    interface BaseMathQuill<$ = DefaultJquery> {
-      id: number;
-      data: { [key: string]: any };
-      revert: () => $;
-      latex(latex: string): void;
-      latex(): string;
-      reflow: () => void;
-      el: () => HTMLElement;
-      getAriaLabel: () => string;
-      setAriaLabel: (str: string) => void;
-      html: () => string;
-      mathspeak: () => string;
-      text(): string;
-      blur: () => void;
-      focus: () => void;
-    }
-
-    interface EditableMathQuill extends BaseMathQuill {
-      select: () => void;
-      moveToRightEnd: () => void;
-      cmd: (latex: string) => void;
-      write: (latex: string) => void;
-      keystroke: (key: string, evt?: KeyboardEvent) => void;
-      typedText: (text: string) => void;
-      clearSelection: () => void;
-      getAriaPostLabel: () => string;
-      setAriaPostLabel: (str: string, timeout?: number) => void;
-      ignoreNextMousedown: (func: () => boolean) => void;
-      clickAt: (x: number, y: number, el: HTMLElement) => void;
-    }
 
     interface EmbedOptions {
       latex?: () => string;
@@ -191,6 +72,51 @@ declare namespace MathQuill {
       htmlString?: string;
     }
     type EmbedOptionsData = any;
+
+    interface BaseMathQuill {
+      id: number;
+      __controller: any;
+      innerFields?: EditableMathQuill[];
+      data: { [key: string]: any };
+      revert: () => HTMLElement;
+      reflow: () => void;
+      el: () => HTMLElement;
+      getAriaLabel(): string;
+      html: () => string;
+      mathspeak: () => string;
+      text(): string;
+      selection(): {
+        latex: string;
+        startIndex: number;
+        endIndex: number;
+      };
+      select: () => BaseMathQuill;
+
+      //chainable methods
+      config(opts: Config): this;
+      latex(latex: string): this;
+      latex(): string;
+      setAriaLabel(str: string): this;
+      blur(): this;
+      focus(): this;
+    }
+
+    interface EditableMathQuill extends BaseMathQuill {
+      select: () => EditableMathQuill;
+      moveToDirEnd: (dir: Direction) => EditableMathQuill;
+      moveToRightEnd: () => EditableMathQuill;
+      moveToLeftEnd: () => EditableMathQuill;
+      cmd: (latex: string) => EditableMathQuill;
+      write: (latex: string) => EditableMathQuill;
+      keystroke: (key: string, evt?: KeyboardEvent) => EditableMathQuill;
+      typedText: (text: string) => EditableMathQuill;
+      clearSelection: () => EditableMathQuill;
+      deleteSelection: () => EditableMathQuill;
+      getAriaPostLabel: () => string;
+      setAriaPostLabel: (str: string, timeout?: number) => EditableMathQuill;
+      ignoreNextMousedown: (func: () => boolean) => EditableMathQuill;
+      clickAt: (x: number, y: number, el: HTMLElement) => EditableMathQuill;
+    }
 
     interface API {
       (el: HTMLElement): BaseMathQuill | null;
@@ -217,11 +143,5 @@ declare namespace MathQuill {
         options: (data: EmbedOptionsData) => EmbedOptions
       ): void;
     }
-  }
-
-  interface DefaultJquery {
-    (el: HTMLElement): DefaultJquery;
-    length: number;
-    [index: number]: HTMLElement | undefined;
   }
 }

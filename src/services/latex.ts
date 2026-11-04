@@ -4,6 +4,26 @@ class TempSingleCharNode extends MQNode {
   }
 }
 
+// Characters with a plain equivalent: the Mathematical Alphanumeric Symbols
+// block (e.g. 𝑥, 𝐲, 𝟐, 𝜋), ℎ which stands in for the missing italic h, and
+// full-width forms typed with Asian keyboards (e.g. ＝, ＋, ２)
+var lookalikeCharRegex = /\uD835[\uDC00-\uDFFF]|[\u210E\u3000\uFF01-\uFF5E]/g;
+// Invisible operators inserted by equation editors, e.g. Word puts a function
+// application after function names
+var invisibleOperatorRegex = /[\u2061-\u2064]/g;
+
+/**
+ * Replaces lookalike Unicode characters, common in text copied from PDFs or
+ * equation editors, with the plain characters the parser understands.
+ */
+function normalizeUnicode(latex: string) {
+  return latex
+    .replace(lookalikeCharRegex, function (ch) {
+      return ch.normalize('NFKC');
+    })
+    .replace(invisibleOperatorRegex, '');
+}
+
 // Parser MathBlock
 var latexMathParser = (function () {
   function commandToBlock(cmd: MQNode | Fragment): MathBlock {
@@ -67,7 +87,29 @@ var latexMathParser = (function () {
         return fail('unknown command: \\' + ctrlSeq);
       }
     });
-  var command = controlSequence.or(variable).or(number).or(symbol);
+  // Runs of Unicode superscripts or subscripts (e.g. x⁻¹, uₙ₊₁), written as a
+  // single exponent or index
+  function unicodeScriptRun(
+    runRegex: RegExp,
+    supSubLatex: string
+  ): Parser<Fragment> {
+    return regex(runRegex).then(function (run) {
+      var latex = supSubLatex + '{' + run.normalize('NFKC') + '}';
+      return new LatexFragment(latex).parser();
+    });
+  }
+  var superscriptRun = unicodeScriptRun(
+    /^[\u00B2\u00B3\u00B9\u2070\u2071\u2074-\u207F]+/,
+    '^'
+  );
+  var subscriptRun = unicodeScriptRun(/^[\u2080-\u208E\u2090-\u209C]+/, '_');
+
+  var command = superscriptRun
+    .or(subscriptRun)
+    .or(controlSequence)
+    .or(variable)
+    .or(number)
+    .or(symbol);
   // Parsers yielding MathBlocks
   var mathGroup: Parser<MathBlock> = string('{')
     .then(function () {
@@ -193,8 +235,6 @@ class Controller_latex extends Controller_keystroke {
     return;
   }
   private updateLatexMathEfficiently(latex: unknown, oldLatex: unknown) {
-    // Note, benchmark/update.html is useful for measuring the
-    // performance of renderLatexMathEfficiently
     var root = this.root;
     var oldClassification;
     var classification = this.classifyLatexForEfficientUpdate(latex);
@@ -388,6 +428,7 @@ class Controller_latex extends Controller_keystroke {
     var root = this.root;
     this.notify('replace');
     cursor.clearSelection();
+    if (typeof latex === 'string') latex = normalizeUnicode(latex);
     var oldLatex = this.exportLatex();
     if (!root.getEnd(L) || !root.getEnd(R) || oldLatex !== latex) {
       this.updateLatexMathEfficiently(latex, oldLatex) ||
