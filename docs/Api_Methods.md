@@ -177,6 +177,10 @@ If the cursor is before the plus this method would return:
 }
 ```
 
+## .cursorClientX()
+
+Returns the horizontal position of the cursor in the viewport, like the `clientX` of a mouse event, even when the cursor is hidden.
+
 # Editable MathField methods
 
 Editable math fields have all of the [above](#mathquill-base-methods) methods in addition to the ones listed here.
@@ -229,6 +233,14 @@ var config = {
     }
   }
 });
+```
+
+## .moveToClientX(clientX)
+
+Moves the cursor to the position closest to `clientX`, a horizontal position in the viewport. With [`.cursorClientX()`](#cursorclientx), it keeps the cursor column when moving between stacked fields:
+
+```javascript
+nextMathField.moveToClientX(mathField.cursorClientX());
 ```
 
 ## .keystroke(keys)

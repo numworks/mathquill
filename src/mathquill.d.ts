@@ -9,7 +9,7 @@ declare namespace MathQuill {
   namespace v3 {
     interface Config {
       ignoreNextMousedown?: (_el: MouseEvent) => boolean;
-      substituteTextarea?: () => HTMLElement;
+      substituteTextarea?: (tabbable?: boolean) => HTMLElement;
 
       restrictMismatchedBrackets?: boolean | 'none';
       typingSlashCreatesNewFraction?: boolean;
@@ -91,6 +91,7 @@ declare namespace MathQuill {
         endIndex: number;
       };
       select: () => BaseMathQuill;
+      cursorClientX(): number;
 
       //chainable methods
       config(opts: Config): this;
@@ -106,6 +107,7 @@ declare namespace MathQuill {
       moveToDirEnd: (dir: Direction) => EditableMathQuill;
       moveToRightEnd: () => EditableMathQuill;
       moveToLeftEnd: () => EditableMathQuill;
+      moveToClientX: (clientX: number) => EditableMathQuill;
       cmd: (latex: string) => EditableMathQuill;
       write: (latex: string) => EditableMathQuill;
       keystroke: (key: string, evt?: KeyboardEvent) => EditableMathQuill;

@@ -1087,6 +1087,42 @@ suite('Public API', function () {
     });
   });
 
+  suite('cursor horizontal position', function () {
+    function rightOfDigit(mq, index) {
+      return $(mq.el()).find('.mq-digit')[index].getBoundingClientRect().right;
+    }
+    function assertClose(actual, expected) {
+      assert.ok(Math.abs(actual - expected) < 1, actual + ' ≉ ' + expected);
+    }
+
+    test('moveToClientX() moves the cursor', function () {
+      var mq = MQ.MathField($('<span>').appendTo('#mock')[0]);
+      mq.latex('123+456');
+      mq.moveToClientX(rightOfDigit(mq, 1) - 1).write('x');
+      assert.equal(mq.latex(), '12x3+456');
+    });
+
+    test('cursorClientX() reads the cursor position', function () {
+      var mq = MQ.MathField($('<span>').appendTo('#mock')[0]);
+      mq.latex('123');
+      mq.moveToClientX(rightOfDigit(mq, 1) - 1);
+      assertClose(mq.cursorClientX(), rightOfDigit(mq, 1));
+    });
+
+    test('cursorClientX() reads a hidden cursor position', function () {
+      var mq = MQ.MathField($('<span>').appendTo('#mock')[0]);
+      mq.latex('123');
+      assert.equal($(mq.el()).find('.mq-cursor').length, 0);
+      assertClose(mq.cursorClientX(), rightOfDigit(mq, 2));
+    });
+
+    test('cursorClientX() works on static math', function () {
+      var mq = MQ.StaticMath($('<span>').appendTo('#mock')[0]);
+      mq.latex('123');
+      assertClose(mq.cursorClientX(), rightOfDigit(mq, 2));
+    });
+  });
+
   suite('dropEmbedded', function () {
     test('inserts into empty', function () {
       var mq = MQ.MathField($('<span>').appendTo('#mock')[0]);

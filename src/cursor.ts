@@ -182,6 +182,16 @@ class Cursor extends Point {
       right
     };
   }
+  /** Horizontal position in the viewport, also when the cursor is hidden */
+  clientX() {
+    if (!this.domFrag().isEmpty()) {
+      return this.getBoundingClientRectWithoutMargin().left;
+    }
+    const left = this[L];
+    if (left) return getBoundingClientRect(left.domFrag().oneElement()).right;
+    const right = this[R] || this.parent;
+    return getBoundingClientRect(right.domFrag().oneElement()).left;
+  }
   unwrapGramp() {
     var gramp = this.parent.parent;
     var greatgramp = gramp.parent;

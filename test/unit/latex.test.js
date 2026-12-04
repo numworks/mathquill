@@ -251,6 +251,16 @@ suite('latex', function () {
           'thing'
         );
       });
+
+      test('writes the same minus sign when a number gets negative', function () {
+        mq.latex('-1');
+        var rootBlock = $(mq.el()).find('.mq-root-block');
+        var renderedText = rootBlock.text();
+
+        mq.latex('1');
+        mq.latex('-1');
+        assert.equal(rootBlock.text(), renderedText);
+      });
     });
 
     suite('.write(...)', function () {

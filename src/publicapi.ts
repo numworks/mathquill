@@ -240,6 +240,9 @@ function getInterface(): MathQuill.v3.API {
     selection() {
       return this.__controller.exportLatexSelection();
     }
+    cursorClientX() {
+      return this.__controller.cursor.clientX();
+    }
     html() {
       return this.__controller.root
         .domFrag()
@@ -338,6 +341,11 @@ function getInterface(): MathQuill.v3.API {
     }
     moveToRightEnd() {
       return this.moveToDirEnd(R);
+    }
+    moveToClientX(clientX: number) {
+      const ctrlr = this.__controller.notify('move');
+      ctrlr.root.seek(clientX, ctrlr.cursor);
+      return this;
     }
 
     keystroke(keysString: string, evt?: KeyboardEvent) {
